@@ -29,7 +29,7 @@ export function SiteHeader() {
             <>
               <Link to="/demo/foretag">Company dashboard</Link>
               <Link to="/demo/foretag" search={{ cart: true }}>
-                Cart ({account.cart.length})
+                Cart ({account.cart.length + account.publications.length})
               </Link>
             </>
           ) : account ? (

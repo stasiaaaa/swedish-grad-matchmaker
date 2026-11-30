@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { COURSE_BY_CODE } from "@/lib/demo/catalog";
 import { matchJob, skillSources, type DemoStudent } from "@/lib/demo/match";
 import { currentAccount, useDemo } from "@/lib/demo/store";
-import { matchLabel } from "@/components/app/DemoMatch";
+import { matchLabel, RequirementList } from "@/components/app/DemoMatch";
 
 export const Route = createFileRoute("/demo/studenter")({
   validateSearch: z.object({ job: z.string().optional() }),
@@ -58,13 +58,23 @@ function Students() {
                   {s.programme} · Year {s.year}
                 </span>
               </span>
-              {m && <span className="text-sm font-semibold tabular-nums">{matchLabel(m)}</span>}
+              {m && (
+                <span className="text-sm font-semibold tabular-nums">
+                  {matchLabel(m)}
+                  <span className="block font-normal">
+                    {m.reqs
+                      .filter((r) => r.met)
+                      .map((r) => r.skill)
+                      .join(", ") || "No matching skills"}
+                  </span>
+                </span>
+              )}
             </button>
           </li>
         ))}
       </ul>
       <Dialog open={!!sel} onOpenChange={(o) => !o && setSel(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
           {sel && (
             <>
               <DialogHeader>
@@ -74,6 +84,12 @@ function Students() {
               <p className="text-sm text-muted-foreground">
                 {sel.programme} · Linköpings universitet · Year {sel.year}
               </p>
+              {job && (
+                <section>
+                  <h2 className="font-bold">{job.title}</h2>
+                  <RequirementList m={matchJob(job, sel)} />
+                </section>
+              )}
               <p className="mt-2 font-semibold">Skills</p>
               <div className="flex flex-wrap gap-1.5">
                 {skillSources(sel).map((k) => (

@@ -77,7 +77,8 @@ it("registers both roles from home and restores their listings, purchases, prefe
   await register("Studio", true);
   await button("Create job listing");
   fill("Job title", "Graduate developer");
-  fill("Application URL", "https://example.org/apply");
+  fill("Application details", "Talk to our engineering team");
+  fill("Job type", "graduate");
   for (const skill of ["React", "Machine learning", "Docker", "Java"]) {
     fill("Skill requirements", skill);
     await button("Add skill");
@@ -99,15 +100,19 @@ it("registers both roles from home and restores their listings, purchases, prefe
   expect(ranked).toEqual([...ranked].sort((a, b) => b - a));
   fill("Search by name, programme or skill", "Elsa Lind");
   fireEvent.click(screen.getAllByRole("button", { name: /Elsa Lind/ })[0]!);
+  expect(within(screen.getByRole("dialog")).getByText("Met through CV")).toBeVisible();
+  expect(within(screen.getByRole("dialog")).getAllByText("Missing").length).toBeGreaterThan(0);
   expect(screen.getByText(/@students.example.org/)).toBeVisible();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await link(/^Company dashboard$/);
-  await button("Boost listing");
+  await button("Add boost to cart");
+  await button("Remove boost from cart");
+  await button("Add boost to cart");
   await link("Cart (1)");
   await button("Remove");
   expect(screen.getByRole("button", { name: "Pay" })).toBeDisabled();
   await link("Company dashboard");
-  await button("Boost listing");
+  await button("Add boost to cart");
   await act(() => app.router.navigate({ to: "/jobs" }));
   expect(app.router.state.location.pathname).toBe("/demo/foretag");
   for (const to of ["/onboarding", "/demo/student", "/my-jobs"] as const) {
@@ -142,7 +147,7 @@ it("registers both roles from home and restores their listings, purchases, prefe
   await link("Cart (1)");
   await button("Pay");
   await link("Company dashboard");
-  expect(await screen.findByRole("button", { name: "Boost purchased" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Boost active" })).toBeDisabled();
   await logout();
   await login("StudentOne");
   expect(await card()).toHaveTextContent("25% match");
@@ -158,6 +163,16 @@ it("registers both roles from home and restores their listings, purchases, prefe
   expect(screen.getByRole("link", { name: /Open application/ })).toHaveTextContent(
     "No requirements listed",
   );
+  await button("Internships");
+  expect(screen.getAllByRole("article").length).toBeGreaterThanOrEqual(5);
+  expect(screen.queryByRole("link", { name: /Graduate developer/ })).toBeNull();
+  await button("Master’s thesis");
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+  await button("All jobs");
+  fireEvent.click(
+    within((await card()).closest("article")!).getByRole("button", { name: "Save job" }),
+  );
+  expect(currentAccount()?.tracked[0]?.stage).toBe("Saved");
   fireEvent.click(await card());
   await screen.findByRole("heading", { name: "Graduate developer" });
   expect(screen.getByText(/50% match/)).toBeVisible();
@@ -166,12 +181,10 @@ it("registers both roles from home and restores their listings, purchases, prefe
   expect(screen.getByRole("link", { name: /TDDE15/ }).closest("li")).toHaveTextContent(
     "Not completed",
   );
-  await button("Save job");
-  const apply = await screen.findByRole("link", { name: "Apply on company site" });
-  expect(apply).toHaveAttribute("href", "https://example.org/apply");
-  expect(apply).toHaveAttribute("target", "_blank");
-  fireEvent.click(apply);
-  fireEvent.click(apply);
+  await button("Apply");
+  await button("Apply");
+  expect(screen.getByText("Application simulated")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Graduate developer" })).toBeVisible();
   await link("My jobs");
   await screen.findByRole("heading", { name: "My jobs" });
   expect(
@@ -179,7 +192,7 @@ it("registers both roles from home and restores their listings, purchases, prefe
   ).toHaveLength(1);
   fill("Stage for Graduate developer", "Interview");
   await link("Graduate developer");
-  await link("Apply on company site");
+  await button("Apply");
   await logout();
   app.unmount();
   app = mount();
@@ -196,10 +209,27 @@ it("registers both roles from home and restores their listings, purchases, prefe
   );
   await logout();
   await login("Studio");
-  expect(screen.getByRole("button", { name: "Boost purchased" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Boost active" })).toBeDisabled();
   await logout();
   await register("AnotherCompany", true);
   expect(screen.queryByText("Graduate developer")).toBeNull();
+  for (let n = 1; n <= 4; n++) {
+    await button("Create job listing");
+    fill("Job title", "Opening " + n);
+    fill("Application details", "Contact our team");
+    fill("Skill requirements", "A custom skill");
+    await button(n <= 3 ? "Publish listing" : "Add publication to cart");
+  }
+  expect(screen.queryByText("Opening 4")).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "Add boost to cart" })[0]!);
+  await link("Cart (2)");
+  await screen.findByRole("heading", { name: "Cart" });
+  expect(screen.getByText(/Publication · Opening 4 · SEK 100/)).toBeVisible();
+  expect(screen.getByText(/Boost · Opening 3 · SEK 50/)).toBeVisible();
+  expect(screen.getByText("Total · SEK 150")).toBeVisible();
+  await button("Pay");
+  await link("Company dashboard");
+  expect(await screen.findByText("Opening 4")).toBeVisible();
   app.unmount();
   vi.unstubAllGlobals();
-}, 30000);
+}, 60000);

@@ -6,6 +6,7 @@ import { useDemo } from "./store";
 export function publicListing(row: JobRow): DemoJob {
   return {
     id: row.id,
+    jobType: row.looking_for,
     companyId: row.company_id,
     company: row.company?.name ?? "",
     title: row.title,

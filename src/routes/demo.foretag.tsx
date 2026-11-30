@@ -9,7 +9,16 @@ import { z } from "zod";
 import { Textarea } from "@/components/ui/textarea";
 import { CATALOG_SKILLS, norm } from "@/lib/demo/catalog";
 import { matchJob } from "@/lib/demo/match";
-import { currentAccount, demo, useDemo } from "@/lib/demo/store";
+import { LOOKING_FOR } from "@/lib/domain";
+import {
+  FREE_LISTINGS,
+  MAX_LISTINGS,
+  BOOST_PRICE,
+  PUBLICATION_PRICE,
+  currentAccount,
+  demo,
+  useDemo,
+} from "@/lib/demo/store";
 import { RequirementList } from "@/components/app/DemoMatch";
 
 export const Route = createFileRoute("/demo/foretag")({
@@ -26,30 +35,44 @@ function CompanyView() {
   const mine = st.jobs
     .filter((j) => j.companyId === account.id)
     .sort((a, b) => b.createdAt - a.createdAt);
+  const reserved = account.publications.length;
+  const remaining = Math.max(0, MAX_LISTINGS - mine.length - reserved);
+  const paid = mine.length >= FREE_LISTINGS;
+  const total = reserved * PUBLICATION_PRICE + account.cart.length * BOOST_PRICE;
   if (cart)
     return (
       <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-        <h1 className="text-3xl font-bold">Boost cart</h1>
-        <p>
-          Simulated checkout. Each purchase boosts one listing for students who match more than 25%
-          of its requirements.
-        </p>
+        <h1 className="text-3xl font-bold">Cart</h1>
+        <p>Simulated checkout</p>
+        {account.publications.map((j) => (
+          <div key={j.id} className="flex items-center justify-between rounded-xl border p-4">
+            Publication · {j.title} · SEK {PUBLICATION_PRICE}
+            <Button variant="ghost" onClick={() => demo.removePublication(j.id)}>
+              Remove
+            </Button>
+          </div>
+        ))}
         {mine
           .filter((j) => account.cart.includes(j.id))
           .map((j) => (
             <div key={j.id} className="flex items-center justify-between rounded-xl border p-4">
-              {j.title}
+              Boost · {j.title} · SEK {BOOST_PRICE}
               <Button variant="ghost" onClick={() => demo.cart(j.id, false)}>
                 Remove
               </Button>
             </div>
           ))}
-        {!account.cart.length && <p>Your cart is empty.</p>}
+        {!total && <p>Your cart is empty.</p>}
+        <p>Total · SEK {total}</p>
         <Button
-          disabled={!account.cart.length}
+          disabled={!total}
           onClick={() => {
-            demo.pay();
-            toast.success("Payment complete. Your listings are boosted.");
+            try {
+              demo.pay();
+              toast.success("Payment complete.");
+            } catch (error) {
+              toast.error((error as Error).message);
+            }
           }}
         >
           Pay
@@ -70,13 +93,23 @@ function CompanyView() {
               Find students
             </Link>
           </Button>
-          <Button onClick={() => setOpen(true)}>
+          <Button disabled={!remaining} onClick={() => setOpen(true)}>
             <Plus className="size-4" />
             Create job listing
           </Button>
         </div>
       </div>
-      {open && <JobForm onDone={() => setOpen(false)} />}
+      <p className="my-4">
+        {mine.length} of {MAX_LISTINGS} listings published · {reserved} reserved · {remaining} slots
+        remaining.
+      </p>
+      <p>
+        {remaining
+          ? "Next publication: " + (paid ? "SEK " + PUBLICATION_PRICE : "Free")
+          : "All 10 listing slots are used or reserved."}{" "}
+        · Boost per listing: SEK {BOOST_PRICE}
+      </p>
+      {open && remaining > 0 && <JobForm paid={paid} onDone={() => setOpen(false)} />}
       <h2 className="mt-8 text-xl font-bold">My listings</h2>
       <div className="mt-3 space-y-3">
         {mine.map((j) => (
@@ -95,14 +128,14 @@ function CompanyView() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={j.boosted || account.cart.includes(j.id)}
-                  onClick={() => demo.cart(j.id, true)}
+                  disabled={j.boosted}
+                  onClick={() => demo.cart(j.id, !account.cart.includes(j.id))}
                 >
                   {j.boosted
-                    ? "Boost purchased"
+                    ? "Boost active"
                     : account.cart.includes(j.id)
-                      ? "In cart"
-                      : "Boost listing"}
+                      ? "Remove boost from cart"
+                      : "Add boost to cart"}
                 </Button>
                 <Button size="sm" variant="outline" asChild>
                   <Link to="/demo/studenter" search={{ job: j.id }}>
@@ -118,10 +151,11 @@ function CompanyView() {
   );
 }
 
-function JobForm({ onDone }: { onDone: () => void }) {
+function JobForm({ onDone, paid }: { onDone: () => void; paid: boolean }) {
   const [title, setTitle] = useState("");
   const [city, setCity] = useState("Linköping");
-  const [sourceUrl, setSourceUrl] = useState("");
+  const [applicationDetails, setApplicationDetails] = useState("");
+  const [jobType, setJobType] = useState("full_time");
   const [desc, setDesc] = useState("");
   const [reqs, setReqs] = useState<string[]>([]);
   const [tag, setTag] = useState("");
@@ -130,18 +164,40 @@ function JobForm({ onDone }: { onDone: () => void }) {
     if (v && !reqs.some((r) => norm(r) === norm(v))) setReqs([...reqs, v]);
     setTag("");
   };
-  const preview = matchJob({ requirements: reqs }, { cvSkills: [], courses: [] });
+  const requirements =
+    tag.trim() && !reqs.some((r) => norm(r) === norm(tag)) ? [...reqs, tag.trim()] : reqs;
+  const preview = matchJob({ requirements }, { cvSkills: [], courses: [] });
   const suggestions = CATALOG_SKILLS.filter(
     (s) => !reqs.some((r) => norm(r) === norm(s)) && (!tag || norm(s).includes(norm(tag))),
   ).slice(0, 12);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reqs.length) {
+    if (!title.trim() || !city.trim() || !applicationDetails.trim()) {
+      toast.error("Enter a job title, city and application details.");
+      return;
+    }
+    if (!requirements.length) {
       toast.error("Add at least one skill requirement.");
       return;
     }
-    demo.publish({ sourceUrl, title, city, description: desc, requirements: reqs });
-    toast.success("Listing published. Students can now find it in their feed.");
+    try {
+      const result = demo.publish({
+        jobType,
+        title: title.trim(),
+        city: city.trim(),
+        description: desc,
+        applicationDetails: applicationDetails.trim(),
+        requirements,
+      });
+      toast.success(
+        result === "reserved"
+          ? "Listing reserved. Pay in your cart to publish."
+          : "Listing published.",
+      );
+    } catch (error) {
+      toast.error((error as Error).message);
+      return;
+    }
     onDone();
   };
   return (
@@ -159,16 +215,28 @@ function JobForm({ onDone }: { onDone: () => void }) {
           <Input id="c" value={city} onChange={(e) => setCity(e.target.value)} required />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="apply">Application URL</Label>
+          <Label htmlFor="apply">Application details</Label>
           <Input
             id="apply"
-            type="url"
-            pattern="https?://.+"
-            placeholder="https://company.com/careers"
-            value={sourceUrl}
+            value={applicationDetails}
+            onChange={(e) => setApplicationDetails(e.target.value)}
             required
-            onChange={(e) => setSourceUrl(e.target.value)}
           />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="job-type">Job type</Label>
+          <select
+            id="job-type"
+            className="block w-full rounded-lg border p-2"
+            value={jobType}
+            onChange={(e) => setJobType(e.target.value)}
+          >
+            {LOOKING_FOR.map((type) => (
+              <option key={type.key} value={type.key}>
+                {type.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="d">Description</Label>
@@ -222,7 +290,7 @@ function JobForm({ onDone }: { onDone: () => void }) {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button type="submit">Publish listing</Button>
+          <Button type="submit">{paid ? "Add publication to cart" : "Publish listing"}</Button>
           <Button type="button" variant="ghost" onClick={onDone}>
             Cancel
           </Button>
@@ -233,7 +301,7 @@ function JobForm({ onDone }: { onDone: () => void }) {
         <p className="mb-2 text-xs text-muted-foreground">
           Suggested from your skill requirements.
         </p>
-        {reqs.length ? (
+        {requirements.length ? (
           <RequirementList m={preview} showStatus={false} />
         ) : (
           <p className="text-sm text-muted-foreground">Add a skill to see suggested courses.</p>

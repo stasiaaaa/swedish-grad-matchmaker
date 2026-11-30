@@ -120,6 +120,7 @@ export function seedJobs(): DemoJob[] {
   return [
     {
       id: "j1",
+      jobType: "graduate",
       company: DEMO_COMPANY.name,
       companyId: DEMO_COMPANY.id,
       title: "Frontend engineering trainee",
@@ -131,6 +132,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "j2",
+      jobType: "student_job",
       company: DEMO_COMPANY.name,
       companyId: DEMO_COMPANY.id,
       title: "Summer backend developer",
@@ -142,6 +144,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "j3",
+      jobType: "full_time",
       company: "Valla Systems AB",
       companyId: "valla",
       title: "Embedded systems engineer",
@@ -153,6 +156,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "j4",
+      jobType: "thesis",
       company: "Mjärdevi Analytics AB",
       companyId: "mjardevi",
       title: "Data science thesis",
@@ -162,9 +166,97 @@ export function seedJobs(): DemoJob[] {
       boosted: false,
       createdAt: t + 3,
     },
+    {
+      id: "example-5",
+      companyId: "valla",
+      company: "Valla Systems AB",
+      title: "Embedded software internship",
+      jobType: "internship",
+      requirements: ["C++", "Software testing"],
+      description: "Test embedded software on real-time controllers.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600000,
+    },
+    {
+      id: "example-6",
+      companyId: "mjardevi",
+      company: "Mjärdevi Analytics AB",
+      title: "Data engineering internship",
+      jobType: "internship",
+      requirements: ["Python", "SQL"],
+      description: "Design data pipelines for energy analysts.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600001,
+    },
+    {
+      id: "example-7",
+      companyId: "ostgota-digital",
+      company: "Östgöta Digital AB",
+      title: "Product design internship",
+      jobType: "internship",
+      requirements: ["Prototyping", "Accessibility"],
+      description: "Prototype accessible services with a product team.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600002,
+    },
+    {
+      id: "example-8",
+      companyId: "valla",
+      company: "Valla Systems AB",
+      title: "Automation internship",
+      jobType: "internship",
+      requirements: ["MATLAB", "Control engineering"],
+      description: "Evaluate control models in a simulation lab.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600003,
+    },
+    {
+      id: "example-9",
+      companyId: "mjardevi",
+      company: "Mjärdevi Analytics AB",
+      title: "Machine learning internship",
+      jobType: "internship",
+      requirements: ["Machine learning", "Python", "Git"],
+      description: "Compare forecasting models for city transport.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600004,
+    },
+    {
+      id: "example-10",
+      companyId: "ostgota-digital",
+      company: "Östgöta Digital AB",
+      title: "Accessible interfaces thesis",
+      jobType: "thesis",
+      requirements: ["React", "Accessibility", "Statistics"],
+      description: "Evaluate accessible interfaces in a user study.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600005,
+    },
+    {
+      id: "example-11",
+      companyId: "valla",
+      company: "Valla Systems AB",
+      title: "Robotics simulation thesis",
+      jobType: "thesis",
+      requirements: ["C++", "MATLAB", "Linear algebra"],
+      description: "Investigate numerical methods for mobile robots.",
+      city: "Linköping",
+      boosted: false,
+      createdAt: 1793577600006,
+    },
   ];
 }
 
+export const PUBLICATION_PRICE = 100;
+export const BOOST_PRICE = 50;
+export const FREE_LISTINGS = 3;
+export const MAX_LISTINGS = 10;
 export type Role = "company" | "student";
 export const stages = ["Saved", "Applied", "Interview", "Offer", "Rejected"] as const;
 export type Stage = (typeof stages)[number];
@@ -179,6 +271,7 @@ type Account = {
   profile: DemoStudent;
   preferences: string[];
   cart: string[];
+  publications: DemoJob[];
   tracked: TrackedJob[];
 };
 type State = {
@@ -217,6 +310,18 @@ function load(): State {
     }
     cached = { ...initial, jobs: [...jobs.values()] };
   }
+  const jobs = new Map(cached.jobs.map((j) => [j.id, j]));
+  for (const seed of initial.jobs) {
+    const existing = jobs.get(seed.id);
+    if (!existing) jobs.set(seed.id, seed);
+    else if (!existing.jobType && existing.companyId === seed.companyId)
+      jobs.set(seed.id, { ...existing, jobType: seed.jobType ?? "full_time" });
+  }
+  cached = {
+    ...cached,
+    jobs: [...jobs.values()],
+    accounts: cached.accounts.map((a) => ({ ...a, publications: a.publications ?? [] })),
+  };
   cachedRaw = raw;
   return cached;
 }
@@ -302,6 +407,7 @@ export const demo = {
       preferences: [],
       tracked: [],
       cart: [],
+      publications: [],
     };
     save({ ...s, accounts: [...s.accounts, account], session: id });
     return account;
@@ -333,15 +439,28 @@ export const demo = {
   },
   publish(job: Omit<DemoJob, "id" | "company" | "companyId" | "boosted" | "createdAt">) {
     const a = requireAccount("company");
-    const id = crypto.randomUUID();
-    save({
-      ...load(),
-      jobs: [
-        ...load().jobs,
-        { ...job, id, company: a.name, companyId: a.id, boosted: false, createdAt: Date.now() },
-      ],
-    });
-    return id;
+    const jobs = load().jobs;
+    const published = jobs.filter((j) => j.companyId === a.id).length;
+    if (published + a.publications.length >= MAX_LISTINGS)
+      throw new Error("All 10 listing slots are used or reserved.");
+    const listing = {
+      ...job,
+      id: crypto.randomUUID(),
+      company: a.name,
+      companyId: a.id,
+      boosted: false,
+      createdAt: Date.now(),
+    };
+    if (published < FREE_LISTINGS) {
+      update(a, {}, [...jobs, listing]);
+      return "published";
+    }
+    update(a, { publications: [...a.publications, listing] });
+    return "reserved";
+  },
+  removePublication(id: string) {
+    const a = requireAccount("company");
+    update(a, { publications: a.publications.filter((j) => j.id !== id) });
   },
   cart(id: string, add: boolean) {
     const a = requireAccount("company");
@@ -351,12 +470,21 @@ export const demo = {
   },
   pay() {
     const a = requireAccount("company");
+    const jobs = load().jobs;
+    const pending = a.publications.filter(
+      (j) => j.companyId === a.id && !jobs.some((old) => old.id === j.id),
+    );
+    if (
+      pending.length &&
+      jobs.filter((j) => j.companyId === a.id).length + pending.length > MAX_LISTINGS
+    )
+      throw new Error("Checkout exceeds the 10-listing limit. Remove a publication and try again.");
     update(
       a,
-      { cart: [] },
-      load().jobs.map((j) =>
-        j.companyId === a.id && a.cart.includes(j.id) ? { ...j, boosted: true } : j,
-      ),
+      { cart: [], publications: [] },
+      jobs
+        .map((j) => (j.companyId === a.id && a.cart.includes(j.id) ? { ...j, boosted: true } : j))
+        .concat(pending),
     );
   },
   track(job: DemoJob, stage: Stage) {

@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { eligibleBoost, matchJob } from "@/lib/demo/match";
-import { currentAccount, demo, useDemo } from "@/lib/demo/store";
+import { currentAccount, useDemo } from "@/lib/demo/store";
 import { useListings } from "@/lib/demo/listings";
 import { MatchBadge, RequirementList } from "@/components/app/DemoMatch";
-import { Button } from "@/components/ui/button";
+import { JobActions } from "@/components/app/JobActions";
 
 export const Route = createFileRoute("/demo/jobb/$id")({ component: JobView });
 function JobView() {
@@ -32,26 +32,12 @@ function JobView() {
       </p>
       <MatchBadge m={m} />
       <p>{job.description}</p>
-      <Button variant="outline" disabled={!!tracked} onClick={() => demo.track(job, "Saved")}>
-        {tracked?.stage || "Save job"}
-      </Button>
-      {job.sourceUrl && /^https?:\/\//i.test(job.sourceUrl) && (
-        <div>
-          <Button asChild>
-            <a
-              href={job.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => demo.track(job, "Applied")}
-            >
-              Apply on company site
-            </a>
-          </Button>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Opening the company site marks this job as applied in your personal tracker.
-          </p>
-        </div>
+      {job.applicationDetails && (
+        <p>
+          <strong>Application details</strong> · {job.applicationDetails}
+        </p>
       )}
+      <JobActions key={job.id} job={job} stage={tracked?.stage} />
       <h2 className="text-xl font-bold">Skill requirements and relevant LiU courses</h2>
       <RequirementList m={m} />
     </main>

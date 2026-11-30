@@ -85,13 +85,14 @@ function AuthPage() {
         )}
         <Button disabled={busy}>{busy ? "Please wait…" : title}</Button>
       </form>
+      {signup && "Already have an account? "}
       <Link
         className="text-primary"
         to="/auth"
         onClick={() => setError("")}
         search={{ mode: signup ? "signin" : "signup" }}
       >
-        {signup ? "Log in" : "Create profile"}
+        {signup ? "Sign in here" : "Create profile"}
       </Link>
     </main>
   );

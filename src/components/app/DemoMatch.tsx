@@ -29,7 +29,13 @@ export function RequirementList({ m, showStatus = true }: { m: M; showStatus?: b
             {r.skill}
             {showStatus && (
               <span className="text-xs font-normal text-muted-foreground">
-                {r.met ? (r.viaCv ? "Met through CV" : "Met through coursework") : "Missing"}
+                {r.met
+                  ? r.viaCv
+                    ? r.courses.some((c) => c.done)
+                      ? "Met through CV and coursework"
+                      : "Met through CV"
+                    : "Met through coursework"
+                  : "Missing"}
               </span>
             )}
           </p>

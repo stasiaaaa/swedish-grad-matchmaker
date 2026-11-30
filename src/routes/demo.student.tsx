@@ -1,3 +1,5 @@
+import { JobActions } from "@/components/app/JobActions";
+import { Button } from "@/components/ui/button";
 import { SampleUploads } from "@/components/app/SampleUploads";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -19,6 +21,7 @@ function StudentView() {
   const jobs = useListings();
   const { view } = Route.useSearch();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
   if (account?.role !== "student") return null;
   const me = account.profile;
   if (view === "profile")
@@ -132,11 +135,13 @@ function StudentView() {
         ))}
       </main>
     );
-  const feed = sortFeed(jobs, me).filter(({ job }) =>
-    [job.title, job.company, job.city, ...job.requirements]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.toLowerCase()),
+  const feed = sortFeed(jobs, me).filter(
+    ({ job }) =>
+      (!filter || (job.jobType ?? "full_time") === filter) &&
+      [job.title, job.company, job.city, ...job.requirements]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
   return (
     <main className="mx-auto max-w-4xl space-y-4 px-4 py-8">
@@ -150,29 +155,51 @@ function StudentView() {
       />
       <section>
         <h2 className="text-xl font-bold">Jobs for you</h2>
+        <div className="my-3 flex flex-wrap gap-2" role="group" aria-label="Job type">
+          {[{ key: "", label: "All jobs" }, ...LOOKING_FOR].map((type) => (
+            <Button
+              key={type.key}
+              size="sm"
+              aria-pressed={filter === type.key}
+              variant={filter === type.key ? "default" : "outline"}
+              onClick={() => setFilter(type.key)}
+            >
+              {type.key === "internship"
+                ? "Internships"
+                : type.key === "thesis"
+                  ? "Master’s thesis"
+                  : type.label}
+            </Button>
+          ))}
+        </div>
+        {!feed.length && <p>No matching jobs.</p>}
         <div className="mt-3 space-y-3">
           {feed.map(({ job, m, boosted }) => (
-            <Link
+            <article
               key={job.id}
-              to="/demo/jobb/$id"
-              params={{ id: job.id }}
               className={`block rounded-2xl border bg-card p-4 hover:shadow-card ${boosted ? "border-2 border-highlight" : "border-border"}`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-bold">{job.title}</p>
-                {boosted && (
-                  <span className="rounded bg-highlight px-2 py-0.5 text-xs font-bold text-foreground">
-                    Boosted
-                  </span>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {job.company} · {job.city}
-              </p>
-              <div className="mt-2">
-                <MatchBadge m={m} />
-              </div>
-            </Link>
+              <Link className="block" to="/demo/jobb/$id" params={{ id: job.id }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold">{job.title}</p>
+                  {boosted && (
+                    <span className="rounded bg-highlight px-2 py-0.5 text-xs font-bold text-foreground">
+                      Boosted
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {job.company} · {job.city}
+                </p>
+                <div className="mt-2">
+                  <MatchBadge m={m} />
+                </div>
+              </Link>
+              <JobActions
+                job={job}
+                stage={account.tracked.find((x) => x.job.id === job.id)?.stage}
+              />
+            </article>
           ))}
         </div>
       </section>

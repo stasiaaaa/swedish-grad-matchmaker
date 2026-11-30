@@ -9,6 +9,8 @@ export type DemoStudent = {
   courses: string[];
 };
 export type DemoJob = {
+  jobType?: string;
+  applicationDetails?: string;
   id: string;
   company: string;
   companyId: string;
