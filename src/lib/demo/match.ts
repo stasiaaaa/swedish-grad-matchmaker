@@ -1,6 +1,7 @@
 import { COURSE_BY_CODE, coursesForSkill, skillLabel, norm, type Course } from "./catalog";
 
 export type DemoStudent = {
+  preferences?: string[];
   id: string;
   name: string;
   programme: string;

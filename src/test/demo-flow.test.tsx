@@ -38,11 +38,11 @@ it("registers both roles from home and restores their listings, purchases, prefe
   Object.assign(routeTree.options, {
     shellComponent: ({ children }: React.PropsWithChildren) => <>{children}</>,
   });
-  function mount() {
+  function mount(path = "/") {
     const router = createRouter({
       routeTree,
       context: { queryClient: new QueryClient() },
-      history: createMemoryHistory({ initialEntries: ["/"] }),
+      history: createMemoryHistory({ initialEntries: [path] }),
       defaultPendingMinMs: 0,
     });
     return { router, ...render(<RouterProvider router={router} />) };
@@ -98,12 +98,25 @@ it("registers both roles from home and restores their listings, purchases, prefe
     );
   expect(ranked).toHaveLength(50);
   expect(ranked).toEqual([...ranked].sort((a, b) => b - a));
+  const studentRows = () => within(screen.getByRole("main")).getAllByRole("listitem");
+  const internships = studentRows()
+    .filter((row) => within(row).queryByText(/Internship/))
+    .map((row) => row.textContent);
+  expect(internships.length).toBeGreaterThan(0);
+  expect(internships.length).toBeLessThan(50);
+  fill("Job preference", "internship");
+  expect(studentRows().map((row) => row.textContent)).toEqual(internships);
   fill("Search by name, programme or skill", "Elsa Lind");
   fireEvent.click(screen.getAllByRole("button", { name: /Elsa Lind/ })[0]!);
   expect(within(screen.getByRole("dialog")).getByText("Met through CV")).toBeVisible();
   expect(within(screen.getByRole("dialog")).getAllByText("Missing").length).toBeGreaterThan(0);
   expect(screen.getByText(/@students.example.org/)).toBeVisible();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fill("Job preference", "student_job");
+  expect(screen.getByText("No students match your search and job preference.")).toBeVisible();
+  fill("Search by name, programme or skill", "");
+  fill("Job preference", "");
+  expect(studentRows()).toHaveLength(50);
   await link(/^Company dashboard$/);
   await button("Add boost to cart");
   await button("Remove boost from cart");
@@ -144,6 +157,14 @@ it("registers both roles from home and restores their listings, purchases, prefe
   expect(await card()).not.toHaveTextContent("Boosted");
   await logout();
   await login("Studio");
+  await link("Find students");
+  await screen.findByRole("heading", { name: "Find students (52)" });
+  fill("Search by name, programme or skill", "Student");
+  fill("Job preference", "internship");
+  expect(studentRows()).toHaveLength(1);
+  expect(studentRows()[0]).toHaveTextContent("StudentOne");
+  fill("Job preference", "");
+  expect(studentRows()).toHaveLength(2);
   await link("Cart (1)");
   await button("Pay");
   await link("Company dashboard");
@@ -190,6 +211,14 @@ it("registers both roles from home and restores their listings, purchases, prefe
   expect(
     within(screen.getByRole("heading", { name: "Applied" }).parentElement!).getAllByRole("link"),
   ).toHaveLength(1);
+  const trackedId = currentAccount()!.tracked[0]!.job.id;
+  fill("Stage for Graduate developer", "Rejected");
+  app.unmount();
+  app = mount("/demo/student?view=tracked");
+  const rejected = await screen.findByRole("heading", { name: "Rejected" });
+  expect(within(rejected.parentElement!).getByRole("combobox")).toHaveValue("Rejected");
+  fill("Stage for Graduate developer", "Applied");
+  expect(currentAccount()?.tracked).toMatchObject([{ job: { id: trackedId }, stage: "Applied" }]);
   fill("Stage for Graduate developer", "Interview");
   await link("Graduate developer");
   await button("Apply");

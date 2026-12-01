@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { LookingFor } from "@/lib/domain";
 import { skillLabel, norm } from "./catalog";
 import { COURSES, type Course } from "./catalog";
 import type { DemoJob, DemoStudent } from "./match";
@@ -92,12 +93,21 @@ const pick = <T>(r: () => number, arr: T[], n: number) =>
 /** Exactly 50 fictional LiU students; deterministic so every reload produces the same people. */
 export function seedStudents(): DemoStudent[] {
   const r = rng(42);
+  const choices: LookingFor[][] = [
+    ["internship", "thesis"],
+    ["student_job"],
+    ["graduate", "full_time"],
+    [],
+    ["thesis"],
+    ["internship"],
+  ];
   return Array.from({ length: 50 }, (_, i) => {
     const id = `s${String(i + 1).padStart(2, "0")}`;
     if (i === 0)
       return {
         id,
         name: "Elsa Lind",
+        preferences: choices[0]!,
         programme: PROGRAMMES[0]!,
         year: 4,
         cvSkills: ["React"],
@@ -108,6 +118,7 @@ export function seedStudents(): DemoStudent[] {
       id,
       name,
       programme: PROGRAMMES[Math.floor(r() * PROGRAMMES.length)]!,
+      preferences: choices[i % choices.length]!,
       year: 1 + Math.floor(r() * 5),
       cvSkills: pick(r, CV_POOL, 2 + Math.floor(r() * 5)),
       courses: pick(r, COURSES, 2 + Math.floor(r() * 8)).map((x: Course) => x.code),
@@ -320,6 +331,14 @@ function load(): State {
   cached = {
     ...cached,
     jobs: [...jobs.values()],
+    students: cached.students.map((student) =>
+      student.preferences
+        ? student
+        : {
+            ...student,
+            preferences: initial.students.find((seed) => seed.id === student.id)?.preferences ?? [],
+          },
+    ),
     accounts: cached.accounts.map((a) => ({ ...a, publications: a.publications ?? [] })),
   };
   cachedRaw = raw;
@@ -487,7 +506,13 @@ export const demo = {
         .concat(pending),
     );
   },
-  track(job: DemoJob, stage: Stage) {
+  setStage(id: string, stage: Stage) {
+    const a = requireAccount("student");
+    update(a, {
+      tracked: a.tracked.map((entry) => (entry.job.id === id ? { ...entry, stage } : entry)),
+    });
+  },
+  track(job: DemoJob, stage: "Saved" | "Applied") {
     const a = requireAccount("student");
     const existing = a.tracked.find((x) => x.job.id === job.id);
     if (existing && (stage === "Saved" || (stage === "Applied" && existing.stage !== "Saved")))

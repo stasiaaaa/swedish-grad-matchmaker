@@ -3,6 +3,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { COURSE_BY_CODE } from "@/lib/demo/catalog";
+import { LOOKING_FOR, lookingForLabel } from "@/lib/domain";
 import { matchJob, skillSources, type DemoStudent } from "@/lib/demo/match";
 import { currentAccount, useDemo } from "@/lib/demo/store";
 import { matchLabel, RequirementList } from "@/components/app/DemoMatch";
@@ -18,7 +19,15 @@ function Students() {
   const job = st.jobs.find((j) => j.id === jobId && j.companyId === currentAccount(st)?.id);
   const [sel, setSel] = useState<DemoStudent | null>(null);
   const [query, setQuery] = useState("");
-  const rows = st.students
+  const [preference, setPreference] = useState("");
+  const profiles = st.accounts
+    .filter((a) => a.role === "student")
+    .map((a) => ({
+      ...a.profile,
+      preferences: a.preferences,
+    }));
+  const rows = [...st.students, ...profiles]
+    .filter((s) => !preference || s.preferences?.includes(preference))
     .filter((s) =>
       [s.name, s.programme, ...skillSources(s).map((k) => k.skill)]
         .join(" ")
@@ -44,6 +53,26 @@ function Students() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
+      <label className="mt-3 block">
+        Job preference
+        <select
+          className="mt-1 block rounded-lg border p-2"
+          value={preference}
+          onChange={(e) => setPreference(e.target.value)}
+        >
+          <option value="">All preferences</option>
+          {LOOKING_FOR.map((type) => (
+            <option key={type.key} value={type.key}>
+              {type.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!rows.length && (
+        <p role="status" className="mt-4">
+          No students match your search and job preference.
+        </p>
+      )}
       <ul className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card">
         {rows.map(({ s, m }) => (
           <li key={s.id}>
@@ -56,6 +85,10 @@ function Students() {
                 <span className="font-semibold">{s.name}</span>
                 <span className="block text-sm text-muted-foreground">
                   {s.programme} · Year {s.year}
+                </span>
+                <span className="block text-sm">
+                  {s.preferences?.map((key) => lookingForLabel[key]).join(" · ") ||
+                    "No preferences selected"}
                 </span>
               </span>
               {m && (
@@ -80,7 +113,9 @@ function Students() {
               <DialogHeader>
                 <DialogTitle>{sel.name}</DialogTitle>
               </DialogHeader>
-              <p>Fictional contact · {sel.id}@students.example.org</p>
+              {st.students.some((student) => student.id === sel.id) && (
+                <p>Fictional contact · {sel.id}@students.example.org</p>
+              )}
               <p className="text-sm text-muted-foreground">
                 {sel.programme} · Linköpings universitet · Year {sel.year}
               </p>

@@ -25,9 +25,12 @@ it("imports v1 listings once and restores account data from disk with a fresh st
   });
   vi.stubGlobal("crypto", webcrypto);
   try {
-    const { demo } = await import("./store");
+    const { demo, seedJobs } = await import("./store");
     await demo.register("First", "first@example.org", "single-browser-password", "student");
     demo.upload("courses");
+    const job = seedJobs()[0]!;
+    demo.track(job, "Applied");
+    demo.setStage(job.id, "Rejected");
     demo.logout();
     const raw = storage.get("launchpad_accounts_v2")!;
     expect(raw).not.toContain("single-browser-password");
@@ -43,6 +46,11 @@ it("imports v1 listings once and restores account data from disk with a fresh st
     expect(restored.currentAccount()).toBeUndefined();
     await restored.demo.login("FIRST@example.org", "single-browser-password");
     expect(restored.currentAccount()?.profile.courses).toContain("TDDE01");
+    expect(restored.currentAccount()?.tracked).toEqual([{ job, stage: "Rejected" }]);
+    restored.demo.setStage(job.id, "Applied");
+    vi.resetModules();
+    const reloaded = await import("./store");
+    expect(reloaded.currentAccount()?.tracked).toEqual([{ job, stage: "Applied" }]);
     expect(JSON.parse(storage.get("launchpad_accounts_v2")!).jobs).toHaveLength(12);
   } finally {
     vi.unstubAllGlobals();

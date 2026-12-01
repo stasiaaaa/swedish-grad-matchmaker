@@ -123,9 +123,9 @@ function StudentView() {
                   <select
                     aria-label={"Stage for " + job.title}
                     value={stage}
-                    onChange={(e) => demo.track(job, e.target.value as Stage)}
+                    onChange={(e) => demo.setStage(job.id, e.target.value as Stage)}
                   >
-                    {stages.slice(stages.indexOf(stage)).map((s) => (
+                    {stages.map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
