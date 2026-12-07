@@ -119,3 +119,109 @@ it("reserves paid slots per company and commits checkout only once", async () =>
     vi.unstubAllGlobals();
   }
 });
+
+it("scopes shared listing management, checkout and subscription access to a selected company", async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => values.get(k) ?? null,
+    setItem: (k: string, v: string) => values.set(k, v),
+  });
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    vi.resetModules();
+    const { demo, currentAccount, companyOwner, jobStatus, externalUrl } = await import("./store");
+    const office = await demo.register("Owner", "owner@example.org", "owner-pass", "company");
+    const input = {
+      title: "Engineering thesis",
+      city: "Linköping",
+      description: "A thesis project",
+      requirements: ["Python"],
+    };
+    expect(demo.publish(input, undefined, true)).toBe("draft");
+    const jobs = () =>
+      JSON.parse(values.get("launchpad_accounts_v2")!).jobs as import("./match").DemoJob[];
+    const job = jobs().find((j) => j.companyId === office.id)!;
+    expect(jobStatus(job)).toBe("draft");
+    demo.logout();
+    const other = await demo.register("Other", "other@example.org", "other-pass", "company");
+    expect(() => demo.archive(job.id)).toThrow("Listing unavailable");
+    expect(() => demo.publish(input, job.id)).toThrow("Listing unavailable");
+    expect(() => demo.switchCompany(office.id)).toThrow();
+    expect(() => demo.joinCompany(office.id, "incorrect")).toThrow();
+    await expect(
+      demo.register("Visitor", "visitor@example.org", "p", "company", {
+        id: office.id,
+        name: "",
+        code: "bad",
+      }),
+    ).rejects.toThrow();
+    demo.joinCompany(office.id, office.inviteCode!);
+    expect(companyOwner(currentAccount()!).id).toBe(office.id);
+    const when = Date.now() + 60000;
+    expect(demo.publish({ ...input, publishAt: when }, job.id)).toBe("scheduled");
+    const scheduled = jobs().find((j) => j.id === job.id)!;
+    expect(jobStatus(scheduled, when - 1)).toBe("scheduled");
+    expect(jobStatus(scheduled, when)).toBe("published");
+    expect(scheduled.publisher).toBe("Owner");
+    demo.enableSubscription();
+    demo.switchCompany(other.id);
+    expect(companyOwner(currentAccount()!).subscribed).toBeFalsy();
+    demo.logout();
+    await demo.login(other.email, "other-pass");
+    expect(currentAccount()).toBeUndefined();
+    await demo.login(other.email, "other-pass", office.id);
+    expect(companyOwner(currentAccount()!).subscribed).toBe(true);
+    demo.archive(job.id);
+    expect(jobStatus(jobs().find((j) => j.id === job.id)!)).toBe("archived");
+    expect(externalUrl("javascript:alert(1)")).toBeUndefined();
+    expect(externalUrl("https://example.org/jobs")).toBe("https://example.org/jobs");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("requires the current password for account changes and erases saved student data on deletion", async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => values.get(k) ?? null,
+    setItem: (k: string, v: string) => values.set(k, v),
+  });
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    vi.resetModules();
+    const { demo, currentAccount } = await import("./store");
+    const a = await demo.register("Student", "student@example.org", "old", "student");
+    expect(a.profile.visible).toBeFalsy();
+    const profile = {
+      ...a.profile,
+      visible: true,
+      experiences: [
+        {
+          id: "one",
+          kind: "Project" as const,
+          title: "Sensor logger",
+          description: "Built a logger",
+          skills: ["Rust"],
+        },
+      ],
+    };
+    await expect(
+      demo.saveStudent(profile, "contact@example.org", [], [], "bad", "new"),
+    ).rejects.toThrow();
+    await demo.saveStudent(profile, "contact@example.org", [], [], "old", "new");
+    const { matchJob, skillSources } = await import("./match");
+    expect(matchJob({ requirements: ["Rust"] }, currentAccount()!.profile).pct).toBe(100);
+    expect(skillSources(profile)[0]?.sources).toContain("Project · Sensor logger");
+    demo.interest("j1");
+    expect(currentAccount()?.interested).toEqual(["j1"]);
+    demo.logout();
+    await expect(demo.login("contact@example.org", "old")).rejects.toThrow();
+    await demo.login("contact@example.org", "new");
+    await expect(demo.deleteStudent("old")).rejects.toThrow();
+    await demo.deleteStudent("new");
+    expect(currentAccount()).toBeUndefined();
+    expect(values.get("launchpad_accounts_v2")).not.toContain("contact@example.org");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

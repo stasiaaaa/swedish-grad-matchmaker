@@ -131,6 +131,7 @@ export function seedJobs(): DemoJob[] {
   return [
     {
       id: "j1",
+      area: "Software Engineering",
       jobType: "graduate",
       company: DEMO_COMPANY.name,
       companyId: DEMO_COMPANY.id,
@@ -143,6 +144,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "j2",
+      area: "Software Engineering",
       jobType: "student_job",
       company: DEMO_COMPANY.name,
       companyId: DEMO_COMPANY.id,
@@ -155,6 +157,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "j3",
+      area: "Embedded and Systems",
       jobType: "full_time",
       company: "Valla Systems AB",
       companyId: "valla",
@@ -167,6 +170,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "j4",
+      area: "AI/ML and Data",
       jobType: "thesis",
       company: "Mjärdevi Analytics AB",
       companyId: "mjardevi",
@@ -179,6 +183,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-5",
+      area: "Embedded and Systems",
       companyId: "valla",
       company: "Valla Systems AB",
       title: "Embedded software internship",
@@ -191,6 +196,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-6",
+      area: "AI/ML and Data",
       companyId: "mjardevi",
       company: "Mjärdevi Analytics AB",
       title: "Data engineering internship",
@@ -203,6 +209,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-7",
+      area: "Software Engineering",
       companyId: "ostgota-digital",
       company: "Östgöta Digital AB",
       title: "Product design internship",
@@ -215,6 +222,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-8",
+      area: "Embedded and Systems",
       companyId: "valla",
       company: "Valla Systems AB",
       title: "Automation internship",
@@ -227,6 +235,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-9",
+      area: "AI/ML and Data",
       companyId: "mjardevi",
       company: "Mjärdevi Analytics AB",
       title: "Machine learning internship",
@@ -239,6 +248,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-10",
+      area: "Software Engineering",
       companyId: "ostgota-digital",
       company: "Östgöta Digital AB",
       title: "Accessible interfaces thesis",
@@ -251,6 +261,7 @@ export function seedJobs(): DemoJob[] {
     },
     {
       id: "example-11",
+      area: "Embedded and Systems",
       companyId: "valla",
       company: "Valla Systems AB",
       title: "Robotics simulation thesis",
@@ -272,7 +283,30 @@ export type Role = "company" | "student";
 export const stages = ["Saved", "Applied", "Interview", "Offer", "Rejected"] as const;
 export type Stage = (typeof stages)[number];
 type TrackedJob = { job: DemoJob; stage: Stage };
-type Account = {
+export type Office = { city: string; lat: number; lng: number };
+export type CompanyProfile = {
+  skills: string[];
+  types: string[];
+  interests: string[];
+  offices: Office[];
+  logo?: string;
+};
+export type Attachment = {
+  id: string;
+  name: string;
+  kind: "CV" | "Certificate" | "Document";
+  data: string;
+};
+export type Account = {
+  companyIds?: string[];
+  activeCompany?: string;
+  organisation?: string;
+  inviteCode?: string;
+  companyProfile?: CompanyProfile;
+  subscribed?: boolean;
+  attachments?: Attachment[];
+  interested?: string[];
+  activity?: Record<string, { views: number; clicks: number }>;
   id: string;
   role: Role;
   email: string;
@@ -282,7 +316,7 @@ type Account = {
   profile: DemoStudent;
   preferences: string[];
   cart: string[];
-  publications: DemoJob[];
+  publications: (DemoJob & { restoreDraftOnCancel?: boolean })[];
   tracked: TrackedJob[];
 };
 type State = {
@@ -325,8 +359,12 @@ function load(): State {
   for (const seed of initial.jobs) {
     const existing = jobs.get(seed.id);
     if (!existing) jobs.set(seed.id, seed);
-    else if (!existing.jobType && existing.companyId === seed.companyId)
-      jobs.set(seed.id, { ...existing, jobType: seed.jobType ?? "full_time" });
+    else if (existing.companyId === seed.companyId && (!existing.jobType || !existing.area))
+      jobs.set(seed.id, {
+        ...existing,
+        area: existing.area ?? seed.area ?? "",
+        jobType: existing.jobType ?? seed.jobType ?? "full_time",
+      });
   }
   cached = {
     ...cached,
@@ -397,8 +435,61 @@ async function verify(password: string, salt: string) {
   );
   return Array.from(new Uint8Array(bits), (n) => n.toString(16).padStart(2, "0")).join("");
 }
+export const companyId = (a: Account) => a.activeCompany ?? a.id;
+export const memberships = (a: Account) => a.companyIds ?? [a.id];
+export function companyOwner(a: Account, s = load()) {
+  const owner = s.accounts.find((o) => o.role === "company" && o.id === companyId(a));
+  if (!owner || !memberships(a).includes(owner.id)) throw new Error("Company membership required.");
+  return owner;
+}
+export function invitations(s: State) {
+  return s.accounts
+    .filter((a) => a.role === "company" && memberships(a).includes(a.id))
+    .map((a) => ({ id: a.id, name: a.organisation ?? a.name }));
+}
+export const jobStatus = (j: DemoJob, now = Date.now()) =>
+  j.status === "scheduled" && (j.publishAt ?? Infinity) <= now
+    ? "published"
+    : (j.status ?? "published");
+export function externalUrl(value?: string) {
+  try {
+    const url = new URL(value ?? "");
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+type ListingInput = Pick<
+  DemoJob,
+  | "title"
+  | "city"
+  | "description"
+  | "requirements"
+  | "area"
+  | "workMode"
+  | "sourceUrl"
+  | "jobType"
+  | "applicationDetails"
+  | "publishAt"
+>;
+function reservedFor(id: string) {
+  return load()
+    .accounts.flatMap((a) => a.publications)
+    .filter((j) => j.companyId === id).length;
+}
+function usesSlot(j: DemoJob) {
+  return j.status !== "draft" && j.status !== "archived";
+}
 export const demo = {
-  async register(name: string, email: string, password: string, role: Role) {
+  async register(
+    name: string,
+    email: string,
+    password: string,
+    role: Role,
+    company?: { id?: string; name: string; code?: string },
+  ) {
     const username = email.trim().toLowerCase();
     if (!name.trim() || !username || !password)
       throw new Error("Enter a name, email and password.");
@@ -408,7 +499,22 @@ export const demo = {
     const s = load();
     if (s.accounts.some((a) => a.email === username))
       throw new Error("A profile with this email already exists.");
+    const owner = company?.id
+      ? s.accounts.find(
+          (a) => a.id === company.id && a.role === "company" && memberships(a).includes(a.id),
+        )
+      : undefined;
+    if (company?.id && (!owner?.inviteCode || owner.inviteCode !== company.code?.trim()))
+      throw new Error("Ask a company member for the current invitation code.");
     const account: Account = {
+      ...(role === "company" && {
+        companyIds: [owner?.id ?? id],
+        activeCompany: owner?.id ?? id,
+        ...(!owner && {
+          organisation: company?.name.trim() || name.trim(),
+          inviteCode: crypto.randomUUID(),
+        }),
+      }),
       id,
       email: username,
       name: name.trim(),
@@ -420,6 +526,8 @@ export const demo = {
         name: name.trim(),
         programme: PROGRAMMES[0]!,
         year: 1,
+        email: username,
+        university: "Linköpings universitet",
         cvSkills: [],
         courses: [],
       },
@@ -431,15 +539,102 @@ export const demo = {
     save({ ...s, accounts: [...s.accounts, account], session: id });
     return account;
   },
-  async login(email: string, password: string) {
+  async login(email: string, password: string, selected?: string) {
     const a = load().accounts.find((account) => account.email === email.trim().toLowerCase());
     if (!a || (await verify(password, a.salt)) !== a.verifier)
       throw new Error("Incorrect email or password.");
-    save({ ...load(), session: a.id });
+    if (a.role === "company" && memberships(a).length > 1 && !selected) return a;
+    if (selected && !memberships(a).includes(selected))
+      throw new Error("Company membership required.");
+    const state = load();
+    save({
+      ...state,
+      session: a.id,
+      accounts: state.accounts.map((o) =>
+        o.id === a.id && selected ? { ...o, activeCompany: selected } : o,
+      ),
+    });
     return a;
   },
   logout() {
     save({ ...load(), session: null });
+  },
+  joinCompany(id: string, code: string) {
+    const a = requireAccount("company");
+    const owner = load().accounts.find(
+      (o) => o.id === id && o.role === "company" && memberships(o).includes(o.id),
+    );
+    if (!owner?.inviteCode || owner.inviteCode !== code.trim())
+      throw new Error("Invalid company invitation.");
+    update(a, { companyIds: [...new Set([...memberships(a), id])], activeCompany: id });
+  },
+  switchCompany(id: string) {
+    const a = requireAccount("company");
+    if (!memberships(a).includes(id)) throw new Error("Company membership required.");
+    update(a, { activeCompany: id });
+  },
+  companyProfile(profile: CompanyProfile) {
+    update(companyOwner(requireAccount("company")), { companyProfile: profile });
+  },
+  enableSubscription() {
+    update(companyOwner(requireAccount("company")), { subscribed: true });
+  },
+  inviteCode() {
+    const owner = companyOwner(requireAccount("company"));
+    if (!owner.inviteCode) update(owner, { inviteCode: crypto.randomUUID() });
+  },
+  async saveStudent(
+    profile: DemoStudent,
+    email: string,
+    preferences: string[],
+    attachments: Attachment[],
+    currentPassword: string,
+    newPassword: string,
+  ) {
+    const a = requireAccount("student");
+    const username = email.trim().toLowerCase();
+    if (!username || !profile.name.trim()) throw new Error("Enter your name and email.");
+    let credentials = {};
+    if (newPassword || username !== a.email) {
+      if ((await verify(currentPassword, a.salt)) !== a.verifier)
+        throw new Error("Enter your current password.");
+      if (newPassword) {
+        const salt = crypto.randomUUID();
+        credentials = { salt, verifier: await verify(newPassword, salt) };
+      }
+    }
+    if (requireAccount("student").id !== a.id) throw new Error("Your session changed.");
+    if (load().accounts.some((o) => o.id !== a.id && o.email === username))
+      throw new Error("Email already in use.");
+    update(a, {
+      name: profile.name.trim(),
+      email: username,
+      preferences,
+      attachments,
+      profile: { ...profile, id: a.id, email: username, preferences },
+      ...credentials,
+    });
+  },
+  async deleteStudent(password: string) {
+    const a = requireAccount("student");
+    if ((await verify(password, a.salt)) !== a.verifier || requireAccount("student").id !== a.id)
+      throw new Error("Enter your current password.");
+    const state = load();
+    save({ ...state, session: null, accounts: state.accounts.filter((o) => o.id !== a.id) });
+  },
+  interest(id: string) {
+    const a = requireAccount("student");
+    const list = a.interested ?? [];
+    update(a, { interested: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] });
+  },
+  record(id: string, field: "views" | "clicks") {
+    const a = requireAccount("student");
+    const counts = a.activity?.[id] ?? { views: 0, clicks: 0 };
+    update(a, { activity: { ...a.activity, [id]: { ...counts, [field]: counts[field] + 1 } } });
+  },
+  untrack(id: string) {
+    const a = requireAccount("student");
+    update(a, { tracked: a.tracked.filter((x) => x.job.id !== id) });
   },
   profile(changes: Partial<Pick<DemoStudent, "programme" | "year">>) {
     const a = requireAccount("student");
@@ -456,34 +651,80 @@ export const demo = {
     update(a, { profile: { ...a.profile, [field]: [...existing, ...added] } });
     return added;
   },
-  publish(job: Omit<DemoJob, "id" | "company" | "companyId" | "boosted" | "createdAt">) {
-    const a = requireAccount("company");
+  publish(job: ListingInput, existingId?: string, draft = false) {
+    const a = requireAccount("company"),
+      owner = companyOwner(a);
     const jobs = load().jobs;
-    const published = jobs.filter((j) => j.companyId === a.id).length;
-    if (published + a.publications.length >= MAX_LISTINGS)
+    const existing = existingId
+      ? jobs.find((j) => j.id === existingId && j.companyId === owner.id)
+      : undefined;
+    if (existingId && !existing) throw new Error("Listing unavailable.");
+    if (job.sourceUrl && !externalUrl(job.sourceUrl))
+      throw new Error("Enter an HTTP or HTTPS listing URL.");
+    if (job.publishAt !== undefined && !Number.isFinite(job.publishAt))
+      throw new Error("Invalid publication time.");
+    const published = jobs.filter((j) => j.companyId === owner.id && usesSlot(j)).length;
+    const needsSlot = !draft && (!existing || !usesSlot(existing));
+    if (needsSlot && published + reservedFor(owner.id) >= MAX_LISTINGS)
       throw new Error("All 10 listing slots are used or reserved.");
-    const listing = {
+    const listing: DemoJob = {
       ...job,
-      id: crypto.randomUUID(),
-      company: a.name,
-      companyId: a.id,
-      boosted: false,
-      createdAt: Date.now(),
+      id: existing?.id ?? crypto.randomUUID(),
+      company: owner.organisation ?? owner.name,
+      companyId: owner.id,
+      publisher: existing?.publisher ?? a.name,
+      boosted: existing?.boosted ?? false,
+      createdAt: existing?.createdAt ?? Date.now(),
+      status: draft
+        ? "draft"
+        : job.publishAt && job.publishAt > Date.now()
+          ? "scheduled"
+          : "published",
     };
-    if (published < FREE_LISTINGS) {
-      update(a, {}, [...jobs, listing]);
-      return "published";
+    const other = jobs.filter((j) => j.id !== listing.id);
+    if (needsSlot && published >= FREE_LISTINGS) {
+      update(
+        a,
+        { publications: [...a.publications, { ...listing, restoreDraftOnCancel: !!existing }] },
+        other,
+      );
+      return "reserved";
     }
-    update(a, { publications: [...a.publications, listing] });
-    return "reserved";
+    update(a, {}, [...other, listing]);
+    return draft ? "draft" : listing.status === "scheduled" ? "scheduled" : "published";
+  },
+  archive(id: string) {
+    const owner = companyOwner(requireAccount("company"));
+    const s = load();
+    if (!s.jobs.some((j) => j.id === id && j.companyId === owner.id))
+      throw new Error("Listing unavailable.");
+    save({
+      ...s,
+      jobs: s.jobs.map((j) => (j.id === id ? { ...j, status: "archived" } : j)),
+      accounts: s.accounts.map((a) => ({ ...a, cart: a.cart.filter((x) => x !== id) })),
+    });
   },
   removePublication(id: string) {
     const a = requireAccount("company");
-    update(a, { publications: a.publications.filter((j) => j.id !== id) });
+    const listing = a.publications.find((j) => j.id === id && j.companyId === companyId(a));
+    if (!listing) return;
+    update(
+      a,
+      { publications: a.publications.filter((j) => j.id !== id) },
+      listing.restoreDraftOnCancel
+        ? [...load().jobs, { ...listing, status: "draft" }]
+        : load().jobs,
+    );
   },
   cart(id: string, add: boolean) {
     const a = requireAccount("company");
-    if (!load().jobs.some((j) => j.id === id && j.companyId === a.id && !j.boosted)) return;
+    if (
+      !load().jobs.some(
+        (j) =>
+          j.id === id && j.companyId === companyId(a) && jobStatus(j) === "published" && !j.boosted,
+      )
+    )
+      return;
     const cart = a.cart.filter((x) => x !== id);
     update(a, { cart: add ? [...cart, id] : cart });
   },
@@ -491,18 +732,26 @@ export const demo = {
     const a = requireAccount("company");
     const jobs = load().jobs;
     const pending = a.publications.filter(
-      (j) => j.companyId === a.id && !jobs.some((old) => old.id === j.id),
+      (j) => j.companyId === companyId(a) && !jobs.some((old) => old.id === j.id),
     );
     if (
       pending.length &&
-      jobs.filter((j) => j.companyId === a.id).length + pending.length > MAX_LISTINGS
+      jobs.filter((j) => j.companyId === companyId(a) && usesSlot(j)).length + pending.length >
+        MAX_LISTINGS
     )
       throw new Error("Checkout exceeds the 10-listing limit. Remove a publication and try again.");
     update(
       a,
-      { cart: [], publications: [] },
+      {
+        cart: a.cart.filter((id) => !jobs.some((j) => j.id === id && j.companyId === companyId(a))),
+        publications: a.publications.filter((j) => j.companyId !== companyId(a)),
+      },
       jobs
-        .map((j) => (j.companyId === a.id && a.cart.includes(j.id) ? { ...j, boosted: true } : j))
+        .map((j) =>
+          j.companyId === companyId(a) && jobStatus(j) === "published" && a.cart.includes(j.id)
+            ? { ...j, boosted: true }
+            : j,
+        )
         .concat(pending),
     );
   },

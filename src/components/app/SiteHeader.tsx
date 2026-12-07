@@ -4,12 +4,13 @@ import { NotificationBell } from "./NotificationBell";
 import { myProfileQuery } from "@/lib/account";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Rocket } from "lucide-react";
+import { CircleUserRound, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { currentAccount, demo, homeFor, useDemo } from "@/lib/demo/store";
+import { companyId, currentAccount, demo, homeFor, useDemo } from "@/lib/demo/store";
 
 export function SiteHeader() {
-  const account = currentAccount(useDemo());
+  const state = useDemo();
+  const account = currentAccount(state);
   const navigate = useNavigate();
   const { user } = useAuth();
   return (
@@ -27,19 +28,52 @@ export function SiteHeader() {
             <LegacyNavigation userId={user.id} />
           ) : account?.role === "company" ? (
             <>
-              <Link to="/demo/foretag">Company dashboard</Link>
+              <Link activeOptions={{ exact: true }} to="/demo/foretag">
+                My jobs
+              </Link>
+              <Link to="/demo/studenter">Find students</Link>
+              <Link to="/demo/foretag" search={{ view: "company" }}>
+                My company
+              </Link>
+              <Link to="/demo/foretag" search={{ view: "stats" }}>
+                Stats
+              </Link>
+              <Link to="/demo/foretag" search={{ view: "info" }}>
+                Information
+              </Link>
               <Link to="/demo/foretag" search={{ cart: true }}>
-                Cart ({account.cart.length + account.publications.length})
+                Cart (
+                {state.jobs.filter(
+                  (j) =>
+                    j.companyId === companyId(account) && !j.boosted && account.cart.includes(j.id),
+                ).length +
+                  account.publications.filter((j) => j.companyId === companyId(account)).length}
+                )
               </Link>
             </>
           ) : account ? (
             <>
-              <Link to="/demo/student">Find jobs</Link>
+              <Link activeOptions={{ exact: true }} to="/demo/student">
+                Find jobs
+              </Link>
+              <Link to="/demo/student" search={{ view: "companies" }}>
+                Find companies
+              </Link>
               <Link to="/demo/student" search={{ view: "tracked" }}>
                 My jobs
               </Link>
-              <Link to="/demo/student" search={{ view: "profile" }}>
-                Edit profile
+              <Link
+                aria-label="Edit profile"
+                title="Edit profile"
+                className="grid size-9 place-items-center overflow-hidden rounded-full bg-primary-soft"
+                to="/demo/student"
+                search={{ view: "profile" }}
+              >
+                {account.profile.photo ? (
+                  <img alt="" className="size-full object-cover" src={account.profile.photo} />
+                ) : (
+                  <CircleUserRound />
+                )}
               </Link>
             </>
           ) : (

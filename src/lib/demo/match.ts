@@ -1,6 +1,23 @@
 import { COURSE_BY_CODE, coursesForSkill, skillLabel, norm, type Course } from "./catalog";
 
+export type Experience = {
+  id: string;
+  kind: "Project" | "Engagement" | "Summer job";
+  title: string;
+  description: string;
+  skills: string[];
+};
 export type DemoStudent = {
+  email?: string;
+  photo?: string;
+  about?: string;
+  university?: string;
+  specialisation?: string;
+  interests?: string[];
+  locations?: string[];
+  strengths?: string[];
+  visible?: boolean;
+  experiences?: Experience[];
   preferences?: string[];
   id: string;
   name: string;
@@ -11,6 +28,12 @@ export type DemoStudent = {
 };
 export type DemoJob = {
   jobType?: string;
+  area?: string;
+  workMode?: string;
+  publisher?: string;
+  status?: "draft" | "archived" | "scheduled" | "published";
+  publishAt?: number;
+  coordinates?: [number, number];
   applicationDetails?: string;
   id: string;
   company: string;
@@ -28,15 +51,17 @@ export type ReqResult = {
   skill: string;
   met: boolean;
   viaCv: boolean;
+  viaExperience?: boolean;
   courses: (Course & { done: boolean })[];
 };
 
 /** Each requirement counts once; met when the CV has it or at least one completed course covers it. */
 export function matchJob(
   job: Pick<DemoJob, "requirements">,
-  s: Pick<DemoStudent, "cvSkills" | "courses">,
+  s: Pick<DemoStudent, "cvSkills" | "courses" | "experiences">,
 ) {
   const cv = new Set(s.cvSkills.map(norm));
+  const experience = new Set(s.experiences?.flatMap((e) => e.skills.map(norm)));
   const done = new Set(s.courses);
   const seen = new Set<string>();
   const reqs: ReqResult[] = [];
@@ -49,7 +74,8 @@ export function matchJob(
       skill: skillLabel(skill),
       viaCv,
       courses,
-      met: viaCv || courses.some((x) => x.done),
+      ...(experience.has(norm(skill)) && { viaExperience: true }),
+      met: viaCv || experience.has(norm(skill)) || courses.some((x) => x.done),
     });
   }
   const met = reqs.filter((r) => r.met).length;
@@ -82,6 +108,7 @@ export function skillSources(s: DemoStudent) {
     map.set(norm(skill), e);
   };
   s.cvSkills.forEach((k) => add(k, "CV"));
+  s.experiences?.forEach((e) => e.skills.forEach((k) => add(k, e.kind + " · " + e.title)));
   s.courses.forEach((code) =>
     COURSE_BY_CODE[code]?.skills.forEach((k) => add(k, `Completed course (${code})`)),
   );
